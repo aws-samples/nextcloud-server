@@ -182,14 +182,9 @@ Parameters:
     Description: https://aws.amazon.com/ec2/graviton/ https://ubuntu.com/aws/pro
     AllowedValues:
       - Ubuntu 24.04 (arm64)
-      - Ubuntu 22.04 (arm64)
       - Ubuntu Pro 24.04 (arm64)
-      - Ubuntu Pro 22.04 (arm64)
-
       - Ubuntu 24.04 (x86_64)
-      - Ubuntu 22.04 (x86_64)
       - Ubuntu Pro 24.04 (x86_64)
-      - Ubuntu Pro 22.04 (x86_64)
     Default: Ubuntu 24.04 (arm64)
   instanceType:
     Type: String
@@ -365,7 +360,7 @@ Parameters:
       - "php8.3"
       - "php8.4"
       - "php8.5"
-    Default: "php8.3"
+    Default: "php8.5"
   databaseOption:
     Type: String
     AllowedValues:
@@ -847,92 +842,35 @@ Parameters:
 Conditions:
   useUbuntu2404x86: !Equals [!Ref osVersion, "Ubuntu 24.04 (x86_64)"]
   useUbuntu2404arm64: !Equals [!Ref osVersion, "Ubuntu 24.04 (arm64)"]
-  useUbuntu2204x86: !Equals [!Ref osVersion, "Ubuntu 22.04 (x86_64)"]
-  useUbuntu2204arm64: !Equals [!Ref osVersion, "Ubuntu 22.04 (arm64)"]
   useUbuntuPro2404x86: !Equals [!Ref osVersion, "Ubuntu Pro 24.04 (x86_64)"]
-  useUbuntuPro2404arm64: !Equals [!Ref osVersion, "Ubuntu Pro 24.04 (arm64)"]
-  useUbuntuPro2204x86: !Equals [!Ref osVersion, "Ubuntu Pro 22.04 (x86_64)"]
 
   displayPublicIP: !Equals [!Ref displayPublicIP, "Yes"]
-  useElasticIP:
-    !And [!Condition displayPublicIP, !Equals [!Ref assignStaticIP, "Yes"]]
+  useElasticIP: !And [!Condition displayPublicIP, !Equals [!Ref assignStaticIP, "Yes"]]
   enableProtection: !Equals [!Ref ec2TerminationProtection, "Yes"]
 
-  hasEIC:
-    !Not [
-      !Equals [
-        !FindInMap [
-          EICprefixMap,
-          !Ref AWS::Region,
-          IpPrefix,
-          DefaultValue: 127.0.0.1/32,
-        ],
-        127.0.0.1/32,
-      ],
-    ]
+  hasEIC: !Not [!Equals [!FindInMap [EICprefixMap, !Ref AWS::Region, IpPrefix, DefaultValue: 127.0.0.1/32], 127.0.0.1/32]]
   createSgEIC: !And [!Condition hasEIC, !Condition displayPublicIP]
   createSgSSH: !Equals [!Ref allowSSHport, "Yes"]
 
   installDCV: !Equals [!Ref installDCV, "Yes"]
-  noDCV: !Not [!Condition installDCV]
   installWebmin: !Equals [!Ref installWebmin, "Yes"]
   hasR53Zone: !Not [!Equals [!Ref enableR53acmeSupport, "Yes"]]
 
   enableS3BucketLogging: !Equals [!Ref enableS3BucketLogging, "Yes"]
-  noS3BucketLogging: !Not [!Condition enableS3BucketLogging]
   externalS3Bucket: !Not [!Equals [!Ref externalS3Bucket, ""]]
 
-  backupEC2:
-    !Or [
-      !Equals [!Ref backupResource, "EC2"],
-      !Or [
-        !Equals [!Ref backupResource, "EC2-and-S3"],
-        !Equals [!Ref backupResource, "All"],
-      ],
-    ]
-  backupS3:
-    !Or [
-      !Equals [!Ref backupResource, "S3"],
-      !Or [
-        !Equals [!Ref backupResource, "EC2-and-S3"],
-        !Equals [!Ref backupResource, "All"],
-      ],
-    ]
-  backupExternalStorage:
-    !And [
-      !Condition externalS3Bucket,
-      !Or [
-        !Equals [!Ref backupResource, "ExternalStorage"],
-        !Equals [!Ref backupResource, "All"],
-      ],
-    ]
-  createBackup:
-    !Or [
-      !Condition backupEC2,
-      !Or [!Condition backupS3, !Condition backupExternalStorage],
-    ]
+  backupEC2: !Or [!Equals [!Ref backupResource, "EC2"], !Or [!Equals [!Ref backupResource, "EC2-and-S3"], !Equals [!Ref backupResource, "All"]]]
+  backupS3: !Or [!Equals [!Ref backupResource, "S3"], !Or [!Equals [!Ref backupResource, "EC2-and-S3"], !Equals [!Ref backupResource, "All"]]]
+  backupExternalStorage: !And [!Condition externalS3Bucket, !Or [!Equals [!Ref backupResource, "ExternalStorage"], !Equals [!Ref backupResource, "All"]]]
+  createBackup: !Or [!Condition backupEC2, !Or [!Condition backupS3, !Condition backupExternalStorage]]
 
   createALB: !Equals [!Ref enableALB, "Yes"]
-  albAllowIPv4:
-    !Or [
-      !Equals [!Ref albIpAddressType, "IPv4"],
-      !Equals [!Ref albIpAddressType, "IPv4-and-IPv6"],
-    ]
-  albAllowIPv6:
-    !Or [
-      !Equals [!Ref albIpAddressType, "IPv6"],
-      !Equals [!Ref albIpAddressType, "IPv4-and-IPv6"],
-    ]
+  albAllowIPv4: !Or [!Equals [!Ref albIpAddressType, "IPv4"], !Equals [!Ref albIpAddressType, "IPv4-and-IPv6"]]
+  albAllowIPv6: !Or [!Equals [!Ref albIpAddressType, "IPv6"], !Equals [!Ref albIpAddressType, "IPv4-and-IPv6"]]
 
-  createHttpsListener:
-    !And [!Condition createALB, !Not [!Equals [!Ref albCertificateArn, ""]]]
-  createHttpRedirectListener:
-    !And [
-      !Condition createHttpsListener,
-      !Equals [!Ref albRedirectHTTPtoHTTPS, "Yes"],
-    ]
-  createHttpListener:
-    !And [!Condition createALB, !Not [!Condition createHttpRedirectListener]]
+  createHttpsListener: !And [!Condition createALB, !Not [!Equals [!Ref albCertificateArn, ""]]]
+  createHttpRedirectListener: !And [!Condition createHttpsListener, !Equals [!Ref albRedirectHTTPtoHTTPS, "Yes"]]
+  createHttpListener: !And [!Condition createALB, !Not [!Condition createHttpRedirectListener]]
   sendHSTS: !Not [!Equals [!Ref albHstsHeaderValue, ""]]
 
 Mappings:
@@ -1080,19 +1018,27 @@ Resources:
                 Action:
                   - s3:*
                 Resource:
-                  - !If [
-                      noS3BucketLogging,
-                      !Sub "arn:${AWS::Partition}:s3:::${s3Bucket}",
-                      !Sub "arn:${AWS::Partition}:s3:::${s3BucketWithLogging}",
-                    ]
-                  - !If [
-                      noS3BucketLogging,
-                      !Sub "arn:${AWS::Partition}:s3:::${s3Bucket}/*",
-                      !Sub "arn:${AWS::Partition}:s3:::${s3BucketWithLogging}/*",
-                    ]
+                  - !Sub "arn:${AWS::Partition}:s3:::${s3Bucket}"
+                  - !Sub "arn:${AWS::Partition}:s3:::${s3Bucket}/*"
                 Condition:
                   IpAddress:
-                    aws:SourceIp: 0.0.0.0/0
+                    aws:SourceIp: [0.0.0.0/0, "::/0"]
+        - !If
+          - externalS3Bucket
+          - PolicyName: Nextcloud-S3ExternalStoragePolicy
+            PolicyDocument:
+              Version: "2012-10-17"
+              Statement:
+                - Effect: Allow
+                  Action:
+                    - s3:*
+                  Resource:
+                    - !Sub "arn:${AWS::Partition}:s3:::${externalS3Bucket}"
+                    - !Sub "arn:${AWS::Partition}:s3:::${externalS3Bucket}/*"
+                  Condition:
+                    IpAddress:
+                      aws:SourceIp: [0.0.0.0/0, "::/0"]
+          - !Ref AWS::NoValue
         - !If
           - installDCV
           - PolicyName: dcvLicensing
@@ -1121,12 +1067,11 @@ Resources:
                   Resource: !Sub arn:${AWS::Partition}:route53:::hostedzone/*
                   Condition:
                     IpAddress:
-                      aws:SourceIp: 0.0.0.0/0
+                      aws:SourceIp: [0.0.0.0/0, "::/0"]
                     ForAllValues:StringEquals:
                       route53:ChangeResourceRecordSetsRecordTypes: [TXT]
                     ForAllValues:StringLike:
-                      route53:ChangeResourceRecordSetsNormalizedRecordNames:
-                        [_acme-challenge.*]
+                      route53:ChangeResourceRecordSetsNormalizedRecordNames: [_acme-challenge.*]
           - !Ref AWS::NoValue
       ManagedPolicyArns:
         - !Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"
@@ -1175,7 +1120,11 @@ Resources:
             FromPort: 22
             ToPort: 22
             CidrIp: !Ref ingressIPv4
-          - !Ref AWS::NoValue
+          - Description: SSH (IPv4)
+            IpProtocol: tcp
+            FromPort: 22
+            ToPort: 22
+            CidrIp: 127.0.0.1/32
         - !If
           - createSgSSH
           - Description: SSH (IPv6)
@@ -1183,7 +1132,11 @@ Resources:
             FromPort: 22
             ToPort: 22
             CidrIpv6: !Ref ingressIPv6
-          - !Ref AWS::NoValue
+          - Description: SSH (IPv6)
+            IpProtocol: tcp
+            FromPort: 22
+            ToPort: 22
+            CidrIpv6: ::1/128
         - !If
           - installDCV
           - Description: DCV (IPv4)
@@ -1273,75 +1226,12 @@ Resources:
         - Key: Name
           Value: !Sub
             - "${AWS::StackName}-securityGroup-${UID}"
-            - UID:
-                !Select [
-                  3,
-                  !Split ["-", !Select [2, !Split ["/", !Ref AWS::StackId]]],
-                ]
+            - UID: !Select [3, !Split ["-", !Select [2, !Split ["/", !Ref AWS::StackId]]]]
         - Key: GitHub
           Value: https://github.com/aws-samples/nextcloud-server
-
-  iamUser:
-    Type: AWS::IAM::User
-    Properties:
-      Tags:
-        - Key: StackName
-          Value: !Ref AWS::StackName
-        - Key: StackId
-          Value: !Ref AWS::StackId
-        - Key: GitHub
-          Value: https://github.com/aws-samples/nextcloud-server
-
-  iamGroup:
-    Type: AWS::IAM::Group
-    Properties:
-
-  iamS3ExternalStoragePolicy:
-    Type: AWS::IAM::GroupPolicy
-    Condition: externalS3Bucket
-    Properties:
-      GroupName: !Ref iamGroup
-      PolicyName: !Sub
-        - "${AWS::StackName}-iamS3ExternalStoragePolicy-${UID}"
-        - UID:
-            !Select [
-              3,
-              !Split ["-", !Select [2, !Split ["/", !Ref AWS::StackId]]],
-            ]
-      PolicyDocument:
-        Version: "2012-10-17"
-        Statement:
-          - Effect: Allow
-            Action:
-              - s3:PutObject
-              - s3:GetObject
-              - s3:GetObjectAttributes
-              - s3:ListBucket
-              - s3:GetBucketVersioning
-              - s3:DeleteObject
-              - s3:AbortMultipartUpload
-            Resource:
-              - !Sub "arn:${AWS::Partition}:s3:::${externalS3Bucket}"
-              - !Sub "arn:${AWS::Partition}:s3:::${externalS3Bucket}/*"
-            Condition:
-              IpAddress:
-                aws:SourceIp: 0.0.0.0/0
-
-  iamUserToGroup:
-    Type: AWS::IAM::UserToGroupAddition
-    Properties:
-      GroupName: !Ref iamGroup
-      Users:
-        - !Ref iamUser
-
-  userAccessKey:
-    Type: AWS::IAM::AccessKey
-    Properties:
-      UserName: !Ref iamUser
 
   s3Bucket:
     Type: AWS::S3::Bucket
-    Condition: noS3BucketLogging
     Properties:
       BucketEncryption:
         ServerSideEncryptionConfiguration:
@@ -1366,44 +1256,11 @@ Resources:
           - Id: Delete-Expired-Delete-Marker
             ExpiredObjectDeleteMarker: true
             Status: Enabled
-      Tags:
-        - Key: StackName
-          Value: !Ref AWS::StackName
-        - Key: StackId
-          Value: !Ref AWS::StackId
-        - Key: GitHub
-          Value: https://github.com/aws-samples/nextcloud-server
-
-  s3BucketWithLogging:
-    Type: AWS::S3::Bucket
-    Condition: enableS3BucketLogging
-    Properties:
-      BucketEncryption:
-        ServerSideEncryptionConfiguration:
-          - BucketKeyEnabled: true
-      PublicAccessBlockConfiguration:
-        BlockPublicAcls: true
-        BlockPublicPolicy: true
-        IgnorePublicAcls: true
-        RestrictPublicBuckets: true
-      VersioningConfiguration:
-        Status: Enabled
-      LifecycleConfiguration:
-        Rules:
-          - Id: Delete-Incomplete-Multipart-Uploads
-            AbortIncompleteMultipartUpload:
-              DaysAfterInitiation: 35
-            Status: Enabled
-          - Id: Delete-Previous-Versions
-            NoncurrentVersionExpiration:
-              NoncurrentDays: 2
-            Status: Enabled
-          - Id: Delete-Expired-Delete-Marker
-            ExpiredObjectDeleteMarker: true
-            Status: Enabled
-      LoggingConfiguration:
-        DestinationBucketName: !Ref logBucket
-        LogFilePrefix: !Sub "${AWS::StackName}/"
+      LoggingConfiguration: !If
+        - enableS3BucketLogging
+        - DestinationBucketName: !Ref logBucket
+          LogFilePrefix: !Sub "${AWS::StackName}/"
+        - !Ref AWS::NoValue
       Tags:
         - Key: StackName
           Value: !Ref AWS::StackName
@@ -1415,7 +1272,7 @@ Resources:
   s3BucketPolicy:
     Type: AWS::S3::BucketPolicy
     Properties:
-      Bucket: !If [noS3BucketLogging, !Ref s3Bucket, !Ref s3BucketWithLogging]
+      Bucket: !Ref s3Bucket
       PolicyDocument:
         Statement:
           - Effect: Deny
@@ -1425,12 +1282,7 @@ Resources:
               Bool:
                 "aws:SecureTransport": "false"
             Principal: "*"
-            Resource:
-              !If [
-                noS3BucketLogging,
-                !Sub "${s3Bucket.Arn}/*",
-                !Sub "${s3BucketWithLogging.Arn}/*",
-              ]
+            Resource: !Sub "${s3Bucket.Arn}/*"
 
   logBucketPolicy:
     Type: AWS::S3::BucketPolicy
@@ -1615,7 +1467,9 @@ Resources:
                     rm -f /etc/ssl/private/ssl-cert-snakeoil.key
                     ln -s -f /etc/letsencrypt/live/$IP_ADDR/fullchain.pem /etc/ssl/certs/ssl-cert-snakeoil.pem
                     ln -s -f /etc/letsencrypt/live/$IP_ADDR/privkey.pem /etc/ssl/private/ssl-cert-snakeoil.key
-
+                    # HSTS header: https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Strict-Transport-Security
+                    sed -i '2i\        Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"\n' /etc/apache2/sites-enabled/default-ssl.conf
+                   
                     systemctl reload apache2
 
                     # DCV TLS cert: https://docs.aws.amazon.com/dcv/latest/adminguide/manage-cert.html
@@ -1624,14 +1478,14 @@ Resources:
                       cp -f /etc/letsencrypt/live/$IP_ADDR/privkey.pem /etc/dcv/dcv.key
                       chown dcv /etc/dcv/dcv.pem /etc/dcv/dcv.key
                       chmod 600 /etc/dcv/dcv.pem /etc/dcv/dcv.key
-
-                      # post cert renewal hook
-                      mv /opt/dcv-renew-cert.sh /etc/letsencrypt/renewal-hooks/post/
                     fi
+
+                    # cert renewal deploy hook
+                    mv /opt/renew-cert.sh /etc/letsencrypt/renewal-hooks/deploy/renew-cert.sh
                   fi
                 fi
-                if [ -f "/opt/dcv-renew-cert.sh" ]; then
-                  rm /opt/dcv-renew-cert.sh
+                if [ -f "/opt/renew-cert.sh" ]; then
+                  rm /opt/renew-cert.sh
                 fi
 
                 python3 /usr/local/bin/cfn-signal -e $? --stack ${AWS::StackName} --resource ec2Instance --region ${AWS::Region}
@@ -1642,15 +1496,18 @@ Resources:
               mode: "000755"
               owner: "root"
               group: "root"
-            "/opt/dcv-renew-cert.sh":
+            "/opt/renew-cert.sh":
               content: |
                 #!/bin/bash
                 CERT_FOLDER=$(curl -s checkip.amazonaws.com)
                 if [ -d "/etc/letsencrypt/live/$CERT_FOLDER/" ]; then
-                  cp -f /etc/letsencrypt/live/$CERT_FOLDER/fullchain.pem /etc/dcv/dcv.pem
-                  cp -f /etc/letsencrypt/live/$CERT_FOLDER/privkey.pem /etc/dcv/dcv.key
-                  chown dcv /etc/dcv/dcv.pem /etc/dcv/dcv.key
-                  chmod 600 /etc/dcv/dcv.pem /etc/dcv/dcv.key
+                  systemctl daemon-reload
+                  if (systemctl status dcvserver | grep -q running); then
+                    cp -f /etc/letsencrypt/live/$CERT_FOLDER/fullchain.pem /etc/dcv/dcv.pem
+                    cp -f /etc/letsencrypt/live/$CERT_FOLDER/privkey.pem /etc/dcv/dcv.key
+                    chown dcv /etc/dcv/dcv.pem /etc/dcv/dcv.key
+                    chmod 600 /etc/dcv/dcv.pem /etc/dcv/dcv.key
+                  fi
                   if (systemctl status apache2 | grep -q running); then
                     systemctl reload apache2
                   fi
@@ -1943,10 +1800,16 @@ Resources:
                 # Resolve imagick no SVG support security warning
                 apt-get install -q -y libmagickcore-*-extra
 
-                # PHP from Ondrej repo: https://deb.sury.org/
+                # https://packages.sury.org/php/README.txt
                 apt-get install -q -y ca-certificates apt-transport-https software-properties-common lsb-release
-                add-apt-repository -y ppa:ondrej/php
-                add-apt-repository -y ppa:ondrej/apache2
+                curl -s -L -O https://packages.sury.org/debsuryorg-archive-keyring.deb
+                dpkg -i ./debsuryorg-archive-keyring.deb
+                echo "deb [signed-by=/usr/share/keyrings/debsuryorg-archive-keyring.gpg] https://packages.sury.org/php/ $(lsb_release -sc) main" > /etc/apt/sources.list.d/php.list
+
+                # Enable Ondřej Surý PHP repo: https://launchpad.net/~ondrej/+archive/ubuntu/php/                
+                #add-apt-repository -y ppa:ondrej/php
+
+                sudo apt-get update
 
                 # PHP and Apache install
                 apt-get install -q -y apache2 libapache2-mod-fcgid
@@ -1976,9 +1839,11 @@ Resources:
                 # PHP-FPM ini
                 cp /etc/php/$PHP_VERSION/fpm/php.ini /etc/php/$PHP_VERSION/fpm/php.ini."`date +"%Y-%m-%d"`"
                 # https://www.php.net/manual/en/opcache.configuration.php
-                              
+              
                 sed -i "s/^opcache.enable_cli/;&/" /etc/php/$PHP_VERSION/fpm/php.ini
                 sed -i "/^;opcache.enable_cli/a opcache.enable_cli=1" /etc/php/$PHP_VERSION/fpm/php.ini
+
+                sed -i "/;opcache.interned_strings_buffer/a opcache.interned_strings_buffer=16" /etc/php/$PHP_VERSION/fpm/php.ini
 
                 sed -i "s/^output_buffering/;&/" /etc/php/$PHP_VERSION/fpm/php.ini
                 sed -i "/^;output_buffering/a output_buffering=Off" /etc/php/$PHP_VERSION/fpm/php.ini
@@ -2060,10 +1925,7 @@ Resources:
                 usermod -aG www-data cwagent
 
                 # Nextcloud
-                a2enmod headers
-                a2enmod env
-                a2enmod dir
-                a2enmod mime
+                a2enmod headers env dir mime
 
                 # https://docs.nextcloud.com/server/stable/admin_manual/issues/general_troubleshooting.html#service-discovery
                 a2enconf nextcloud
@@ -2159,10 +2021,8 @@ Resources:
                 export S3Bucket="${externalS3Bucket}"
                 if [ -n "$S3Bucket" ]; then
                   sudo -u www-data php /var/www/html/occ files_external:create \
-                    "AmazonS3-${externalS3Bucket}"  "amazons3" "amazons3::accesskey" \
-                    -c key="${userAccessKey}" -c secret="${userAccessKey.SecretAccessKey}" \
+                    "AmazonS3-${externalS3Bucket}"  "amazons3" "null::null" \
                     -c region=${externalS3BucketRegion} -c bucket="${externalS3Bucket}" -c storageClass="${externalS3BucketStorageClass}"
-
                 fi
                 # Enable sharing for S3 external storage
                 sudo -u www-data php /var/www/html/occ files_external:option 1 enable_sharing true
@@ -2284,6 +2144,10 @@ Resources:
 
                 sed -i "s/hp_shared_key/$HP_SHARED_KEY/g" /opt/docker/compose.yaml
                 cd /opt/docker
+
+                # only works for IPv4, otherwise docker compose will fail to pull images
+                sysctl -w net.ipv6.conf.all.disable_ipv6=1
+                sysctl -w net.ipv6.conf.default.disable_ipv6=1
                 docker compose up -d --quiet-pull
 
                 # Apache Reverse Proxy
@@ -2389,12 +2253,7 @@ Resources:
                       ),
                     ),
                   );
-                - bucketName:
-                    !If [
-                      noS3BucketLogging,
-                      !Ref s3Bucket,
-                      !Ref s3BucketWithLogging,
-                    ]
+                - bucketName: !Ref s3Bucket
               mode: "000640"
               owner: "root"
               group: "root"
@@ -2406,10 +2265,6 @@ Resources:
               group: "root"
             "/home/ubuntu/nextcloud-credentials":
               content: !Sub |
-                IAM User: ${iamUser}
-                ACCESS_KEY = ${userAccessKey}
-                SECRET_ACCESS_KEY = ${userAccessKey.SecretAccessKey}
-
                 Database User: nextcloud
 
               mode: "000400"
@@ -2428,27 +2283,11 @@ Resources:
             useUbuntu2404arm64,
             "{{resolve:ssm:/aws/service/canonical/ubuntu/server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id}}",
             !If [
-              useUbuntu2204x86,
-              "{{resolve:ssm:/aws/service/canonical/ubuntu/server/22.04/stable/current/amd64/hvm/ebs-gp2/ami-id}}",
-              !If [
-                useUbuntu2204arm64,
-                "{{resolve:ssm:/aws/service/canonical/ubuntu/server/22.04/stable/current/arm64/hvm/ebs-gp2/ami-id}}",
-                !If [
-                  useUbuntuPro2404x86,
-                  "{{resolve:ssm:/aws/service/canonical/ubuntu/pro-server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id}}",
-                  !If [
-                    useUbuntuPro2404arm64,
-                    "{{resolve:ssm:/aws/service/canonical/ubuntu/pro-server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id}}",
-                    !If [
-                      useUbuntuPro2204x86,
-                      "{{resolve:ssm:/aws/service/canonical/ubuntu/pro-server/22.04/stable/current/amd64/hvm/ebs-gp2/ami-id}}",
-                      "{{resolve:ssm:/aws/service/canonical/ubuntu/pro-server/22.04/stable/current/arm64/hvm/ebs-gp2/ami-id}}",
-                    ],
-                  ],
-                ],
-              ],
-            ],
-          ],
+              useUbuntuPro2404x86,
+              "{{resolve:ssm:/aws/service/canonical/ubuntu/pro-server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id}}",
+              "{{resolve:ssm:/aws/service/canonical/ubuntu/pro-server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id}}"
+            ]
+          ]
         ]
       InstanceType: !Ref instanceType
       IamInstanceProfile: !Ref instanceProfile
@@ -2542,11 +2381,7 @@ Resources:
         - Key: Name
           Value: !Sub
             - "${AWS::StackName}-elasticIP-${UID}"
-            - UID:
-                !Select [
-                  3,
-                  !Split ["-", !Select [2, !Split ["/", !Ref AWS::StackId]]],
-                ]
+            - UID: !Select [3, !Split ["-", !Select [2, !Split ["/", !Ref AWS::StackId]]]]
         - Key: GitHub
           Value: https://github.com/aws-samples/nextcloud-server
 
@@ -2712,11 +2547,7 @@ Resources:
         - Key: Name
           Value: !Sub
             - "${AWS::StackName}-albSecurityGroup-${UID}"
-            - UID:
-                !Select [
-                  3,
-                  !Split ["-", !Select [2, !Split ["/", !Ref AWS::StackId]]],
-                ]
+            - UID: !Select [3, !Split ["-", !Select [2, !Split ["/", !Ref AWS::StackId]]]]
         - Key: GitHub
           Value: https://github.com/aws-samples/nextcloud-server
 
@@ -2727,30 +2558,17 @@ Resources:
       BackupPlan:
         BackupPlanName: !Sub
           - "${AWS::StackName}-backupPlan-${UID}"
-          - UID:
-              !Select [
-                3,
-                !Split ["-", !Select [2, !Split ["/", !Ref AWS::StackId]]],
-              ]
+          - UID: !Select [3, !Split ["-", !Select [2, !Split ["/", !Ref AWS::StackId]]]]
         BackupPlanRule:
           - RuleName: !Sub
               - "${AWS::StackName}-backupRule-${UID}"
-              - UID:
-                  !Select [
-                    3,
-                    !Split ["-", !Select [2, !Split ["/", !Ref AWS::StackId]]],
-                  ]
+              - UID: !Select [3, !Split ["-", !Select [2, !Split ["/", !Ref AWS::StackId]]]]
             TargetBackupVault: !Ref backupVault
             ScheduleExpression: !Ref scheduleExpression
             ScheduleExpressionTimezone: !Ref scheduleExpressionTimezone
             Lifecycle:
               DeleteAfterDays: !Ref deleteAfterDays
-      BackupPlanTags:
-        {
-          "StackName": !Ref AWS::StackName,
-          "StackId": !Ref AWS::StackId,
-          "GitHub": "https://github.com/aws-samples/nextcloud-server",
-        }
+      BackupPlanTags: {"StackName": !Ref AWS::StackName, "StackId": !Ref AWS::StackId, "GitHub": "https://github.com/aws-samples/nextcloud-server"}
 
   backupVault:
     Type: AWS::Backup::BackupVault
@@ -2759,17 +2577,8 @@ Resources:
     Properties:
       BackupVaultName: !Sub
         - "${AWS::StackName}-backupVault-${UID}"
-        - UID:
-            !Select [
-              3,
-              !Split ["-", !Select [2, !Split ["/", !Ref AWS::StackId]]],
-            ]
-      BackupVaultTags:
-        {
-          "StackName": !Ref AWS::StackName,
-          "StackId": !Ref AWS::StackId,
-          "GitHub": "https://github.com/aws-samples/nextcloud-server",
-        }
+        - UID: !Select [3, !Split ["-", !Select [2, !Split ["/", !Ref AWS::StackId]]]]
+      BackupVaultTags: {"StackName": !Ref AWS::StackName, "StackId": !Ref AWS::StackId, "GitHub": "https://github.com/aws-samples/nextcloud-server"}
 
   backupSelection:
     Type: AWS::Backup::BackupSelection
@@ -2781,11 +2590,7 @@ Resources:
         Resources:
           - !If
             - backupS3
-            - !If [
-                noS3BucketLogging,
-                !GetAtt s3Bucket.Arn,
-                !GetAtt s3BucketWithLogging.Arn,
-              ]
+            - !GetAtt s3Bucket.Arn
             - !Ref AWS::NoValue
           - !If
             - backupEC2
@@ -2797,11 +2602,7 @@ Resources:
             - !Ref AWS::NoValue
         SelectionName: !Sub
           - "${AWS::StackName}-backupSelection-${UID}"
-          - UID:
-              !Select [
-                3,
-                !Split ["-", !Select [2, !Split ["/", !Ref AWS::StackId]]],
-              ]
+          - UID: !Select [3, !Split ["-", !Select [2, !Split ["/", !Ref AWS::StackId]]]]
 
   backupRestoreRole:
     Type: AWS::IAM::Role
@@ -2869,31 +2670,16 @@ Outputs:
     Description: DCV URL (login as ubuntu)
     Value: !Sub
       - "https://${IpAddress}:8443/?username=ubuntu     ( dcv://ubuntu:@${IpAddress}:8443 )"
-      - IpAddress:
-          !If [
-            displayPublicIP,
-            !GetAtt ec2Instance.PublicIp,
-            !GetAtt ec2Instance.PrivateIp,
-          ]
+      - IpAddress: !If [displayPublicIP, !GetAtt ec2Instance.PublicIp, !GetAtt ec2Instance.PrivateIp]
 
   WebUrl:
     Description: Website
-    Value:
-      !If [
-        displayPublicIP,
-        !Sub "https://${ec2Instance.PublicIp}",
-        !Sub "https://${ec2Instance.PrivateIp}",
-      ]
+    Value: !If [displayPublicIP, !Sub "https://${ec2Instance.PublicIp}", !Sub "https://${ec2Instance.PrivateIp}"]
 
   WebminUrl:
     Condition: installWebmin
     Description: Webmin URL (login as ubuntu)
-    Value:
-      !If [
-        displayPublicIP,
-        !Sub "https://${ec2Instance.PublicIp}:10000",
-        !Sub "https://${ec2Instance.PrivateIp}:10000",
-      ]
+    Value: !If [displayPublicIP, !Sub "https://${ec2Instance.PublicIp}:10000", !Sub "https://${ec2Instance.PrivateIp}:10000"]
 
   NextcloudSetPasswordCmd:
     Description: Set Nextcloud admin login password command
