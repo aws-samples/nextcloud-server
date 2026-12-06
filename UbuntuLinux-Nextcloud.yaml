@@ -181,11 +181,15 @@ Parameters:
     Type: String
     Description: https://aws.amazon.com/ec2/graviton/ https://ubuntu.com/aws/pro
     AllowedValues:
+      - Ubuntu 26.04 (arm64)
       - Ubuntu 24.04 (arm64)
+      - Ubuntu Pro 26.04 (arm64)
       - Ubuntu Pro 24.04 (arm64)
+      - Ubuntu 26.04 (x86_64)
       - Ubuntu 24.04 (x86_64)
+      - Ubuntu Pro 26.04 (x86_64)
       - Ubuntu Pro 24.04 (x86_64)
-    Default: Ubuntu 24.04 (arm64)
+    Default: Ubuntu 26.04 (arm64)
   instanceType:
     Type: String
     Description: "https://console.aws.amazon.com/ec2/#InstanceTypes"
@@ -267,6 +271,15 @@ Parameters:
     Type: String
     Description: "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/describe-ssl-policies.html"
     AllowedValues:
+      - ELBSecurityPolicy-TLS13-1-3-CNSA2-INTEROP1-FIPS-PQ-2026-07
+      - ELBSecurityPolicy-TLS13-1-2-CNSA2-INTEROP2-FIPS-PQ-2026-07
+      - ELBSecurityPolicy-TLS13-1-3-RFC9151-FIPS-2023-07
+      - ELBSecurityPolicy-TLS13-1-2-RFC9151-FIPS-2023-07
+      - ELBSecurityPolicy-TLS13-1-2-Ext0-RFC9151-FIPS-2023-07
+      - ELBSecurityPolicy-TLS13-1-2-RFC9151-INTEROP1-FIPS-2023-07
+      - ELBSecurityPolicy-TLS13-1-2-RFC9151-INTEROP2-FIPS-2023-07
+      - ELBSecurityPolicy-TLS13-1-2-RFC9151-INTEROP3-FIPS-2023-07
+      - ELBSecurityPolicy-TLS13-1-2-RFC9151-INTEROP4-FIPS-2023-07
       - ELBSecurityPolicy-TLS13-1-3-2021-06
       - ELBSecurityPolicy-TLS13-1-3-PQ-2025-09
       - ELBSecurityPolicy-TLS13-1-2-2021-06
@@ -304,7 +317,7 @@ Parameters:
       - ELBSecurityPolicy-TLS13-1-1-FIPS-2023-04
       - ELBSecurityPolicy-TLS13-1-0-FIPS-2023-04
       - ELBSecurityPolicy-TLS13-1-0-FIPS-PQ-2025-09
-    Default: ELBSecurityPolicy-TLS13-1-2-2021-06
+    Default: ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09
   albRedirectHTTPtoHTTPS:
     Type: String
     AllowedValues:
@@ -837,11 +850,17 @@ Parameters:
     Default: Etc/UTC
   deleteAfterDays:
     Type: Number
+    MinValue: 1
+    MaxValue: 36500
     Default: 35
 
 Conditions:
+  useUbuntu2604x86: !Equals [!Ref osVersion, "Ubuntu 26.04 (x86_64)"]
+  useUbuntu2604arm64: !Equals [!Ref osVersion, "Ubuntu 26.04 (arm64)"]
   useUbuntu2404x86: !Equals [!Ref osVersion, "Ubuntu 24.04 (x86_64)"]
   useUbuntu2404arm64: !Equals [!Ref osVersion, "Ubuntu 24.04 (arm64)"]
+  useUbuntuPro2604x86: !Equals [!Ref osVersion, "Ubuntu Pro 26.04 (x86_64)"]
+  useUbuntuPro2604arm64: !Equals [!Ref osVersion, "Ubuntu Pro 26.04 (arm64)"]
   useUbuntuPro2404x86: !Equals [!Ref osVersion, "Ubuntu Pro 24.04 (x86_64)"]
 
   displayPublicIP: !Equals [!Ref displayPublicIP, "Yes"]
@@ -967,7 +986,7 @@ Mappings:
       Ipv6Prefix: 2a05:d01e:27f:ac00::/56
     mx-central-1:
       IpPrefix: 78.12.207.8/29
-      Ipv6Prefix: 22600:1f17:4ee0:b800::/56
+      Ipv6Prefix: 2600:1f17:4ee0:b800::/56
     sa-east-1:
       IpPrefix: 18.228.70.32/29
       Ipv6Prefix: 2600:1f1e:d1d:e700::/56
@@ -1343,11 +1362,25 @@ Resources:
                 cd /tmp
                 OS_VERSION=$(. /etc/os-release;echo $VERSION_ID | sed -e 's/\.//g')
                 sudo rm -f /tmp/nice-dcv-ubuntu$OS_VERSION-$(arch).tgz
+                rm -rf /tmp/nice-dcv-*-ubuntu$OS_VERSION-$(arch)
                 wget https://d1uj6qtbmh3dt5.cloudfront.net/nice-dcv-ubuntu$OS_VERSION-$(arch).tgz
                 tar -xvzf nice-dcv-ubuntu$OS_VERSION-$(arch).tgz && cd nice-dcv-*-ubuntu$OS_VERSION-$(arch)
                 sudo apt-get install -y ./nice-dcv-server_*.deb
-                sudo apt-get install -y ./nice-dcv-web-viewer_*.deb
-                sudo apt-get install -y ./nice-xdcv_*.deb
+                if (apt info nice-dcv-web-viewer | grep -iq installed); then
+                  sudo apt-get install -y ./nice-dcv-web-viewer*.deb
+                fi
+                if (apt info nice-xdcv | grep -iq installed); then
+                  sudo apt-get install -y ./nice-xdcv_*.deb
+                fi
+                if (apt info nice-dcv-gnome-shell-extension | grep -iq installed); then
+                  sudo apt-get install -y ./nice-dcv-gnome-shell-extension*.deb
+                fi
+                if (apt info nice-dcv-gltest | grep -iq installed); then
+                  sudo apt-get install -y ./nice-dcv-gltest_*.deb
+                fi
+                if (apt info nice-dcv-gl | grep -iq installed); then
+                  sudo apt-get install -y ./nice-dcv-gl_*.deb
+                fi
                 sudo systemctl daemon-reload
               mode: "000755"
               owner: "ubuntu"
@@ -1369,33 +1402,43 @@ Resources:
               content: |
                 [Unit]
                 Description=Create DCV virtual session
-                After=default.target network.target
+                After=default.target network.target dcvserver.service
+                Requires=dcvserver.service
 
                 [Service]
-                ExecStart=/opt/dcv-virtual-session.sh
+                ExecStart=/opt/dcv/dcv-virtual-session.sh
 
                 [Install]
                 WantedBy=default.target
               mode: "000644"
               owner: "root"
               group: "root"
-            "/opt/dcv-virtual-session.sh":
+            "/opt/dcv/dcv-virtual-session.sh":
               content: |
                 #!/bin/bash
-                dcvUsers=( "ubuntu" )
                 while true;
                 do
-                  for dcvUser in "${dcvUsers[@]}"
-                  do
-                    if (! /usr/bin/dcv list-sessions | grep -q $dcvUser); then
-                      /usr/bin/dcv create-session $dcvUser --owner $dcvUser --storage-root %home% --type virtual
+                  while IFS= read -r dcvUser; do
+                    if ( echo "$dcvUser" | grep -q "^[[:space:]#]" ); then
+                      continue
                     fi
-                  done
-                  date
-                  /usr/bin/dcv list-sessions
-                  sleep 5
+                    if (getent passwd "$dcvUser" >/dev/null); then
+                      if (! /usr/bin/dcv describe-session "$dcvUser" | grep owner | grep -q "$dcvUser"); then
+                        /usr/bin/dcv create-session "$dcvUser" --owner "$dcvUser" --storage-root %home% --type virtual
+                        /usr/bin/dcv describe-session "$dcvUser"
+                      fi
+                    fi
+                  done < /opt/dcv/dcv-users.txt
+                  sleep 2
                 done
-              mode: "000744"
+              mode: "000740"
+              owner: "root"
+              group: "root"
+            "/opt/dcv/dcv-users.txt":
+              content: |
+                # List of DCV users, one per line. Virtual sessions will be created for these users
+                ubuntu
+              mode: "000640"
               owner: "root"
               group: "root"
             "/etc/systemd/system/dcv-post-reboot.service":
@@ -1420,6 +1463,10 @@ Resources:
 
                 export DEBIAN_FRONTEND=noninteractive
 
+                apt-get update -q
+                apt-get upgrade -q -y
+                apt-get autoremove -q -y
+
                 # Add DCV ports
                 if (systemctl status ufw | grep -q Loaded); then
                   ufw allow 8443/tcp
@@ -1440,8 +1487,11 @@ Resources:
                 export installDCV="${installDCV}"
                 case $installDCV in
                   Yes)
-                    systemctl enable --now dcv-virtual-session
+                    if (echo $OS_VERSION | grep -q "2[6-8]"); then
+                      systemctl set-default graphical.target && systemctl isolate graphical.target && sleep 2
+                    fi
                     systemctl enable --now dcvserver
+                    systemctl enable --now dcv-virtual-session
                     ;;
                   No)
                     rm -f /etc/systemd/system/dcv-virtual-session.service
@@ -1459,7 +1509,7 @@ Resources:
                   WEB_ROOT="/var/www/html/"
 
                   IP_ADDR=$(curl -s checkip.amazonaws.com)
-                  certbot certonly -n --agree-tos --preferred-profile shortlived --webroot --webroot-path $WEB_ROOT --ip-address $IP_ADDR
+                  certbot certonly -n --agree-tos --preferred-profile shortlived --key-type ecdsa --elliptic-curve secp384r1 --webroot --webroot-path $WEB_ROOT --ip-address $IP_ADDR
 
                   if [ -d "/etc/letsencrypt/live/$IP_ADDR/" ]; then
                     # Update web server cert
@@ -1577,11 +1627,12 @@ Resources:
                 #!/bin/bash
                 mkdir -p /tmp/cfn
                 cd /tmp/cfn
+                export DEBIAN_FRONTEND=noninteractive
 
                 # Change password
-                PWD=$(cat /var/lib/cloud/data/instance-id)
-                USER=ubuntu
-                echo "$USER:$PWD" | chpasswd
+                DCVPASSWORD=$(cat /var/lib/cloud/data/instance-id)
+                DCVUSER=ubuntu
+                echo "$DCVUSER:$DCVPASSWORD" | chpasswd
 
                 # Update OS
                 apt-get update -q
@@ -1615,6 +1666,7 @@ Resources:
                 apt-get install -q -y dkms
 
                 # Kernel headers for GPU and USB remotization
+                apt-get install -q -y linux-image-aws
                 apt-get install -q -y linux-headers-aws
                 apt-get install -q -y linux-modules-extra-aws
                 apt-get install -q -y usbutils
@@ -1622,20 +1674,28 @@ Resources:
                 apt-get remove -q -y awscli
                 sudo snap install aws-cli --classic
                 if [ -e /snap/bin/aws ]; then
-                  rm -f /home/ubuntu/update-awscli
+                  rm -f /home/$DCVUSER/update-awscli
                 else
-                  /home/ubuntu/update-awscli
+                  /home/$DCVUSER/update-awscli
                 fi
-                echo "export AWS_CLI_AUTO_PROMPT=on-partial" >> /home/ubuntu/.bashrc
+                echo "export AWS_CLI_AUTO_PROMPT=on-partial" >> /home/$DCVUSER/.bashrc
+
+                # Separate AWS profile to use EC2 metadata: https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-metadata.html
+                su - $DCVUSER -c "aws configure set --profile EC2 credential_source Ec2InstanceMetadata"
+                su - $DCVUSER -c "aws configure set --profile EC2 region ${AWS::Region}"
 
                 # Certbot: https://eff-certbot.readthedocs.io/en/stable/install.html#snap-recommended
                 sudo snap install certbot --classic
-                ln -s /snap/bin/certbot /usr/bin/certbot
-                sudo snap set certbot trust-plugin-with-root=ok
-                sudo snap install certbot-dns-route53
+                if [ -e /snap/bin/certbot ]; then
+                  ln -s /snap/bin/certbot /usr/bin/certbot
+                  sudo snap set certbot trust-plugin-with-root=ok
+                  sudo snap install certbot-dns-route53
+                else
+                  apt-get install -q -y python3-certbot python3-certbot-apache python3-certbot-nginx python3-certbot-dns-route53
+                fi
 
-                # Ubuntu 24.04: reduce systemd-networkd-wait-online.service 2+ min timeout
-                if (lsb_release -r -s | grep -q 24); then
+                # Ubuntu 24.04+: reduce systemd-networkd-wait-online.service 2+ min timeout
+                if (lsb_release -r -s | grep -q "2[4-8]"); then
                   sed -i "s/systemd-networkd-wait-online$/& --timeout=3/g" /usr/lib/systemd/system/systemd-networkd-wait-online.service
                 else
                   rm -f /etc/systemd/system/systemd-networkd-wait-online.service.d/override.conf
@@ -1657,6 +1717,9 @@ Resources:
                 #!/bin/bash
                 mkdir -p /tmp/cfn
                 cd /tmp/cfn
+                export DEBIAN_FRONTEND=noninteractive
+
+                OS_VERSION=$(. /etc/os-release;echo $VERSION_ID | sed -e 's/\.//g')
 
                 # Update OS
                 apt-get update -q
@@ -1666,9 +1729,12 @@ Resources:
                 apt-get install -q -y ubuntu-desktop-minimal
                 apt-get install -q -y gdm3
                 apt-get install -q -y amazon-ec2-utils
+                apt-get install -q -y gnome-software
 
                 # Disable the Wayland protocol: https://docs.aws.amazon.com/dcv/latest/adminguide/setting-up-installing-linux-prereq.html#linux-prereq-wayland
-                sed -i '/^\[daemon\]/a WaylandEnable=false' /etc/gdm3/custom.conf
+                if [ -f /etc/gdm3/custom.conf ]; then
+                  sed -i '/^\[daemon\]/a WaylandEnable=false' /etc/gdm3/custom.conf
+                fi
 
                 # resolve "/var/lib/dpkg/info/nice-dcv-server.postinst: 8: dpkg-architecture: not found" when installing dcv-server
                 apt-get install -q -y dpkg-dev
@@ -1681,13 +1747,20 @@ Resources:
                 # DCV: https://docs.aws.amazon.com/dcv/latest/adminguide/setting-up-installing-linux-server.html
                 curl -s -L -O https://d1uj6qtbmh3dt5.cloudfront.net/NICE-GPG-KEY
                 gpg --import NICE-GPG-KEY
-                OS_VERSION=$(. /etc/os-release;echo $VERSION_ID | sed -e 's/\.//g')
                 curl -s -L -O https://d1uj6qtbmh3dt5.cloudfront.net/nice-dcv-ubuntu$OS_VERSION-$(arch).tgz
                 tar -xvzf nice-dcv-ubuntu*.tgz && cd nice-dcv-*-$(arch)
                 apt-get install -q -y ./nice-dcv-server_*.deb
                 apt-get install -q -y ./nice-dcv-web-viewer_*.deb
                 usermod -aG video dcv
-                apt-get install -q -y ./nice-xdcv_*.deb
+                if [ -f ./nice-xdcv* ]; then
+                  apt-get install -q -y ./nice-xdcv*.deb
+                fi
+                if [ -f ./nice-dcv-gnome-shell-extension* ]; then
+                  apt-get install -q -y ./nice-dcv-gnome-shell-extension*.deb
+                fi
+                if [ -f ./nice-dcv-gltest* ]; then
+                  apt-get install -q -y ./nice-dcv-gltest*.deb
+                fi
 
                 # Printer redirection: https://docs.aws.amazon.com/dcv/latest/adminguide/manage-printer.html
                 apt-get install -q -y cups
@@ -1702,18 +1775,22 @@ Resources:
                 # Higher web client max resolution: https://docs.aws.amazon.com/dcv/latest/adminguide/config-param-ref.html
                 sed -i "/^\[display/a web-client-max-head-resolution=(4096, 2160)" /etc/dcv/dcv.conf
                 # Console session support
-                sed -i "/^\[session-management\/automatic-console-session/a owner=\"ubuntu\"\nstorage-root=\"%home%\"" /etc/dcv/dcv.conf
+                sed -i "/^\[session-management\/automatic-console-session/a owner=\"$DCVUSER\"\nstorage-root=\"%home%\"" /etc/dcv/dcv.conf
 
                 # Disable reporting : https://wiki.ubuntu.com/Apport
-                sed -i "s/enabled=1/enable=0/g" /etc/default/apport
+                sed -i "s/enabled=1/enabled=0/g" /etc/default/apport
                 apt-get remove -q -y ubuntu-report whoopsie apport
                 apt-get autoremove -q -y
                 # Disable upgrade prompt: https://help.ubuntu.com/community/Upgrades#Upgrade_policy
                 sed -i "s/Prompt=lts/Prompt=never/g" /etc/update-manager/release-upgrades
                 chown -R ubuntu:ubuntu /home/ubuntu/.config
+                # 
+                if ( apt info gnome-initial-setup | grep -i -q install ); then
+                  apt-get remove -q -y gnome-initial-setup
+                fi
 
-                # Ubuntu 24.04: reduce systemd-networkd-wait-online.service 2+ min timeout
-                if (lsb_release -r -s | grep -q 24); then
+                # Ubuntu 24+: reduce systemd-networkd-wait-online.service 2+ min timeout
+                if (echo $OS_VERSION | grep -q "2[4-8]"); then
                   sed -i "s/systemd-networkd-wait-online$/& --timeout=3/g" /usr/lib/systemd/system/systemd-networkd-wait-online.service
                 fi
 
@@ -1839,7 +1916,7 @@ Resources:
                 # PHP-FPM ini
                 cp /etc/php/$PHP_VERSION/fpm/php.ini /etc/php/$PHP_VERSION/fpm/php.ini."`date +"%Y-%m-%d"`"
                 # https://www.php.net/manual/en/opcache.configuration.php
-              
+
                 sed -i "s/^opcache.enable_cli/;&/" /etc/php/$PHP_VERSION/fpm/php.ini
                 sed -i "/^;opcache.enable_cli/a opcache.enable_cli=1" /etc/php/$PHP_VERSION/fpm/php.ini
 
@@ -1947,6 +2024,7 @@ Resources:
                     cp /etc/mysql/mysql.conf.d/mysqld.cnf /etc/mysql/mysql.conf.d/mysqld.cnf."`date +"%Y-%m-%d"`"
                     sed -i "/^\[mysqld\]/a innodb_file_per_table=1\ntransaction_isolation = READ-COMMITTED" /etc/mysql/mysql.conf.d/mysqld.cnf
                     sed -i "/^#innodb_buffer_pool_size/a innodb_buffer_pool_size = 512M" /etc/mysql/mysql.conf.d/mysqld.cnf
+                    sed -i "/^innodb_buffer_pool_size/a innodb_log_file_size = 256M" /etc/mysql/mysql.conf.d/mysqld.cnf
                     systemctl enable --now mysql
                     ;;
                   MariaDB)
@@ -1955,6 +2033,8 @@ Resources:
                     cp /etc/mysql/mariadb.conf.d/50-server.cnf /etc/mysql/mariadb.conf.d/50-server.cnf."`date +"%Y-%m-%d"`"
                     sed -i "/^\[mysqld\]/a innodb_file_per_table=1\ntransaction_isolation = READ-COMMITTED" /etc/mysql/mariadb.conf.d/50-server.cnf
                     sed -i "/^#innodb_buffer_pool_size/a innodb_buffer_pool_size = 512M" /etc/mysql/mariadb.conf.d/50-server.cnf
+                    sed -i "/^innodb_buffer_pool_size/a innodb_log_file_size = 256M" /etc/mysql/mariadb.conf.d/50-server.cnf
+                    sed -i "/^#log_slow_query_file/a slow_query_log=ON\nlong_query_time = 2" /etc/mysql/mariadb.conf.d/50-server.cnf
                     systemctl enable --now mariadb
                     ;;
                 esac
@@ -2173,6 +2253,12 @@ Resources:
                   --harp --harp_frp_address "127.0.0.1:8782" --harp_shared_key \
                   "$HP_SHARED_KEY" --set-default --compute_device=$COMPUTE_DEVICE
 
+                OS_VERSION=$(. /etc/os-release;echo $VERSION_ID | sed -e 's/\.//g')
+                # Ubuntu 26: disable RAM-based tmpfs and force umount /tmp
+                if (echo $OS_VERSION | grep -q "2[6-8]"); then
+                  systemctl mask tmp.mount
+                fi
+
                 rm -f ${!0}
               mode: "000740"
               owner: "root"
@@ -2277,15 +2363,31 @@ Resources:
     Properties:
       ImageId: # https://ubuntu.com/server/docs/cloud-images/amazon-ec2 https://ubuntu.com/blog/ubuntu-pro-is-now-part-of-the-aws-ec2-console
         !If [
-          useUbuntu2404x86,
-          "{{resolve:ssm:/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id}}",
+          useUbuntu2604x86,
+          "{{resolve:ssm:/aws/service/canonical/ubuntu/server/26.04/stable/current/amd64/hvm/ebs-gp3/ami-id}}",
           !If [
-            useUbuntu2404arm64,
-            "{{resolve:ssm:/aws/service/canonical/ubuntu/server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id}}",
+            useUbuntu2604arm64,
+            "{{resolve:ssm:/aws/service/canonical/ubuntu/server/26.04/stable/current/arm64/hvm/ebs-gp3/ami-id}}",
             !If [
-              useUbuntuPro2404x86,
-              "{{resolve:ssm:/aws/service/canonical/ubuntu/pro-server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id}}",
-              "{{resolve:ssm:/aws/service/canonical/ubuntu/pro-server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id}}"
+              useUbuntu2404x86,
+              "{{resolve:ssm:/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id}}",
+              !If [
+                useUbuntu2404arm64,
+                "{{resolve:ssm:/aws/service/canonical/ubuntu/server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id}}",
+                !If [
+                  useUbuntuPro2604x86,
+                  "{{resolve:ssm:/aws/service/canonical/ubuntu/pro-server/26.04/stable/current/amd64/hvm/ebs-gp3/ami-id}}",
+                  !If [
+                    useUbuntuPro2604arm64,
+                    "{{resolve:ssm:/aws/service/canonical/ubuntu/pro-server/26.04/stable/current/arm64/hvm/ebs-gp3/ami-id}}",
+                    !If [
+                      useUbuntuPro2404x86,
+                      "{{resolve:ssm:/aws/service/canonical/ubuntu/pro-server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id}}",
+                      "{{resolve:ssm:/aws/service/canonical/ubuntu/pro-server/24.04/stable/current/arm64/hvm/ebs-gp3/ami-id}}"
+                    ]
+                  ]
+                ]
+              ]
             ]
           ]
         ]
@@ -2305,6 +2407,9 @@ Resources:
             VolumeSize: !Ref volumeSize
             DeleteOnTermination: true
             Encrypted: true
+      MetadataOptions:
+        HttpTokens: required
+      PropagateTagsToVolumeOnCreation: true
       UserData:
         Fn::Base64: !Sub |
           #!/bin/bash
