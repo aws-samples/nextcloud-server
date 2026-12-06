@@ -20,7 +20,7 @@ By using the template, you accept license agreement of all software that is inst
 
 The template provides the following features:
 
-- [Ubuntu](https://ubuntu.com/aws)/[Ubuntu Pro](https://aws.amazon.com/about-aws/whats-new/2023/04/amazon-ec2-ubuntu-pro-subscription-model/) 24.04 (x86_64/arm64)
+- [Ubuntu](https://ubuntu.com/aws)/[Ubuntu Pro](https://aws.amazon.com/about-aws/whats-new/2023/04/amazon-ec2-ubuntu-pro-subscription-model/) 26.04/24.04 (x86_64/arm64)
 - [Nextcloud Files](https://nextcloud.com/files/)
   - Nextcloud .tar archive [installation](https://docs.nextcloud.com/server/stable/admin_manual/installation/source_installation.html)
   - Amazon S3 [primary storage](https://docs.nextcloud.com/server/stable/admin_manual/configuration_files/primary_storage.html#simple-storage-service-s3) and [external storage (optional)](https://docs.nextcloud.com/server/stable/admin_manual/configuration_files/external_storage/amazons3.html)
@@ -174,11 +174,11 @@ Login to your Nextcloud application using `WebUrl` or `AlbUrl` link. Default pas
 
 <https://github.com/user-attachments/assets/1026415b-eef6-4968-8e12-e1cb925afc30>
 
-### Obtaining certificate for HTTPS using Certbot
+### Obtaining certificate for HTTPS
 
 The EC2 instance uses a self-signed certificate for HTTPS. If `displayPublicIP` is `Yes`, template will install a valid [IPv4 address certificate](https://letsencrypt.org/2026/03/11/shorter-certs-certbot). IP address certificates are valid for 160 hours, just over six days, and [Certbot](https://letsencrypt.org/2026/03/11/shorter-certs-certbot) will attempt to renew them before expiry. To ensure proper operation, ensure `assignStaticIP` is set to `Yes`.
 
- You can [request and export](https://aws.amazon.com/blogs/security/aws-certificate-manager-now-supports-exporting-public-certificates/) public domain validated (DV) certificate from AWS Certificate Manager and install it on your EC2 instance. You can also use [Certbot](https://certbot.eff.org/pages/about) to obtain and install free [Let's Encrypt](https://letsencrypt.org/) DV certificate on your web server as follows
+ You can install a [exportable public](https://aws.amazon.com/blogs/security/aws-certificate-manager-now-supports-exporting-public-certificates/) domain validated (DV) certificate from AWS Certificate Manager on your EC2 instance at [no additional charge](https://aws.amazon.com/certificate-manager/pricing/). You can also use [Certbot](https://certbot.eff.org/pages/about) to obtain and install free [Let's Encrypt](https://letsencrypt.org/) certificate on your web server as follows
 
 #### Prerequisites
 
